@@ -107,14 +107,14 @@ pub fn simulate_one(directory: &Path) -> anyhow::Result<()> {
                 wall_time,
                 potential_energy: model.hamiltonian.total_energy(&model.microstate),
                 volume: model.microstate.boundary().volume(),
-                translate_acceptance: model.translate_count.acceptance_ratio().unwrap_or(0.0),
+                translate_acceptance: model.translate_log_count.acceptance_ratio().unwrap_or(0.0),
             };
 
             parquet_logger
                 .log(log_record)
                 .context("error writing to log.parquet")?;
 
-            model.clear_move_counts();
+            model.clear_log_counts();
         }
 
         if let Some(wall_time_limit) = maybe_wall_time_limit
