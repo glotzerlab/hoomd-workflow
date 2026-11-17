@@ -7,7 +7,7 @@ fn main() -> anyhow::Result<()> {
         sigma: 1.0,
         temperature: 1.0,
         number_density: 0.4,
-        replicate: 0,
+        replicate: None,
     })?;
 
     hoomd_workspace::add(&StatePoint {
@@ -16,7 +16,7 @@ fn main() -> anyhow::Result<()> {
         sigma: 1.0,
         temperature: 1.0,
         number_density: 0.4,
-        replicate: 1,
+        replicate: Some(1),
     })?;
 
     hoomd_workspace::add(&StatePoint {
@@ -25,7 +25,7 @@ fn main() -> anyhow::Result<()> {
         sigma: 1.0,
         temperature: 0.7,
         number_density: 0.4,
-        replicate: 0,
+        replicate: Some(0),
     })?;
 
     Ok(())

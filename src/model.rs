@@ -94,7 +94,7 @@ impl LennardJonesModel {
             .nominal_search_radius(hamiltonian.maximum_interaction_range().try_into()?)
             .build();
         let microstate = Microstate::builder()
-            .seed(state_point.replicate)
+            .seed(state_point.replicate.unwrap_or(0))
             .boundary(periodic_cuboid)
             .spatial_data(vec_cell)
             .try_build()?;
