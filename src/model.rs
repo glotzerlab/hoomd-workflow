@@ -186,13 +186,9 @@ impl LennardJonesModel {
         self.translate_log_count += count;
         self.translate_tune_count += count;
 
-        // let tune_options = TuneOptions::default();
-        // if self.microstate.step.is_multiple_of(TUNE_EVERY_STEPS) && self.translate_tune_count.total() > tune_options.samples {
-        //     hoomd_mc::tune_by_scaling(self.translate_sweep, tune_options.target_acceptance, self.translate_tune_count);
-        //     self.translate_tune_count = Count::default()
-        // }
-        if self.microstate.step().is_multiple_of(TUNE_EVERY_STEPS) && self.translate_tune_count.total() > 8_000 {
-            hoomd_mc::tune_by_scaling(&mut self.translate_sweep.0, 0.20.try_into().unwrap(), &self.translate_tune_count);
+        let tune_options = TuneOptions::default();
+        if self.microstate.step().is_multiple_of(TUNE_EVERY_STEPS) && self.translate_tune_count.total() > tune_options.samples as u64 {
+            hoomd_mc::tune_by_scaling(&mut self.translate_sweep.0, tune_options.target_acceptance, &self.translate_tune_count);
             self.translate_tune_count = Count::default()
         }
     }
