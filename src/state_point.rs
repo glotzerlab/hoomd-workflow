@@ -8,5 +8,6 @@ pub struct StatePoint {
     pub sigma: f64,
     pub temperature: f64,
     pub number_density: f64,
-    pub replicate: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replicate: Option<u32>,
 }

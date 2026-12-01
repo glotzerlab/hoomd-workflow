@@ -19,7 +19,7 @@ use super::StatePoint;
 
 const INITIAL_NUMBER_DENSITY: f64 = 0.2;
 const INITIAL_MAXIMUM_DISTANCE: f64 = 0.1;
-const RELAX_STEPS: u64 = 10_000;
+const TUNE_EVERY_STEPS: u64 = 2_000;
 
 type PositionVector = Cartesian<3>;
 type BodyProperties = Point<PositionVector>;
@@ -29,7 +29,6 @@ type Boundary = Periodic<Cuboid>;
 #[derive(Serialize, Deserialize)]
 pub enum Phase {
     Initialize,
-    Relax,
     Equilibrate,
 }
 
@@ -43,9 +42,9 @@ pub struct LennardJonesModel {
     pub quick_compress: QuickCompress<Boundary>,
     pub overlap_penalty_hamiltonian: PairwiseCutoff<Isotropic<Expanded<OverlapPenalty>>>,
     pub macrostate: Isothermal,
-    pub translate_count: Count,
+    pub translate_log_count: Count,
+    pub translate_tune_count: Count,
     pub phase: Phase,
-    pub relax_step: u64,
 }
 
 impl Simulation for LennardJonesModel {
@@ -57,7 +56,6 @@ impl Simulation for LennardJonesModel {
 
         match self.phase {
             Phase::Initialize => self.initialize().context("failed to initialize")?,
-            Phase::Relax => self.relax(),
             Phase::Equilibrate => self.equilibrate(),
         }
 
@@ -95,7 +93,7 @@ impl LennardJonesModel {
             .nominal_search_radius(hamiltonian.maximum_interaction_range().try_into()?)
             .build();
         let microstate = Microstate::builder()
-            .seed(state_point.replicate)
+            .seed(state_point.replicate.unwrap_or(0))
             .boundary(periodic_cuboid)
             .spatial_data(vec_cell)
             .try_build()?;
@@ -131,8 +129,8 @@ impl LennardJonesModel {
             quick_insert,
             macrostate,
             phase: Phase::Initialize,
-            translate_count: Count::default(),
-            relax_step: 0,
+            translate_log_count: Count::default(),
+            translate_tune_count: Count::default(),
         })
     }
 
@@ -148,7 +146,7 @@ impl LennardJonesModel {
                 .apply(&mut self.microstate, &self.overlap_penalty_hamiltonian);
         }
 
-        self.translate_count += self.translate_sweep.apply(
+        self.translate_log_count += self.translate_sweep.apply(
             &mut self.microstate,
             &self.overlap_penalty_hamiltonian,
             &Isothermal { temperature: 1.0 },
@@ -162,7 +160,7 @@ impl LennardJonesModel {
                 &TuneOptions::default(),
             );
 
-            self.phase = Phase::Relax;
+            self.phase = Phase::Equilibrate;
             debug!(
                 "Initialization complete at step {}.",
                 self.microstate.step()
@@ -182,35 +180,27 @@ impl LennardJonesModel {
         Ok(())
     }
 
-    fn relax(&mut self) {
-        self.translate_count +=
+    fn equilibrate(&mut self) {
+        let count =
             self.translate_sweep
                 .apply(&mut self.microstate, &self.hamiltonian, &self.macrostate);
+        self.translate_log_count += count;
+        self.translate_tune_count += count;
 
-        self.relax_step += 1;
-        if self.relax_step == RELAX_STEPS {
-            debug!(
-                "Relax phase complete at step {}, retuning trial moves.",
-                self.microstate.step()
+        let tune_options = TuneOptions::default();
+        if self.microstate.step().is_multiple_of(TUNE_EVERY_STEPS)
+            && self.translate_tune_count.total() > tune_options.samples as u64
+        {
+            hoomd_mc::tune_by_scaling(
+                &mut self.translate_sweep.0,
+                tune_options.target_acceptance,
+                &self.translate_tune_count,
             );
-            self.translate_sweep.tune_with_options(
-                &self.microstate,
-                &self.hamiltonian,
-                &self.macrostate,
-                &TuneOptions::default(),
-            );
-
-            self.phase = Phase::Equilibrate;
+            self.translate_tune_count = Count::default()
         }
     }
 
-    fn equilibrate(&mut self) {
-        self.translate_count +=
-            self.translate_sweep
-                .apply(&mut self.microstate, &self.hamiltonian, &self.macrostate);
-    }
-
-    pub fn clear_move_counts(&mut self) {
-        self.translate_count = Count::default()
+    pub fn clear_log_counts(&mut self) {
+        self.translate_log_count = Count::default()
     }
 }
