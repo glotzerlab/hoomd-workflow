@@ -11,7 +11,7 @@ pub fn benchmark_one(
     warmup_time: f64,
     benchmark_time: f64,
 ) -> anyhow::Result<()> {
-    let mut model = get_model(directory)
+    let (mut model, _) = get_model(directory)
         .with_context(|| format!("error initializing model in `{}`", directory.display()))?;
 
     debug!("Warming up...");
