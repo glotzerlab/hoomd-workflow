@@ -13,7 +13,6 @@ use hoomd_interaction::TotalEnergy;
 use hoomd_microstate::AppendMicrostate;
 use hoomd_simulation::Simulation;
 use hoomd_utility::data::ParquetLogger;
-use hoomd_workspace::Entry;
 use log::{debug, info};
 use parquet_derive::ParquetRecordWriter;
 
@@ -25,7 +24,10 @@ const GSD_WRITE_PERIOD: u64 = 100_000;
 const LOG_WRITE_PERIOD: u64 = 1_000;
 const WALL_TIME_BUFFER: f64 = 300.0;
 
-fn get_model(directory: &Path) -> anyhow::Result<LennardJonesModel> {
+/// Load the model saved in `directory`, or construct a new one from its state point.
+///
+/// The returned flag is `true` when the model was newly constructed.
+pub(crate) fn get_model(directory: &Path) -> anyhow::Result<(LennardJonesModel, bool)> {
     let model_file: PathBuf = [Path::new("workspace"), directory, Path::new(MODEL_FILE)]
         .iter()
         .collect();
@@ -33,8 +35,9 @@ fn get_model(directory: &Path) -> anyhow::Result<LennardJonesModel> {
         Ok(bytes) => {
             debug!("Continuing simulation from `{}`.", model_file.display());
 
-            postcard::from_bytes(&bytes)
-                .with_context(|| format!("could not read `{}`", model_file.display()))
+            let model = postcard::from_bytes(&bytes)
+                .with_context(|| format!("could not read `{}`", model_file.display()))?;
+            Ok((model, false))
         }
         Err(error) => match error.kind() {
             io::ErrorKind::NotFound => {
@@ -42,9 +45,7 @@ fn get_model(directory: &Path) -> anyhow::Result<LennardJonesModel> {
                 let state_point: StatePoint = hoomd_workspace::state_point(directory)
                     .context("could not read state point")?
                     .ok_or(anyhow!("state point not found"))?;
-                let _ =
-                    HoomdGsdFile::create(state_point.path()?.join("trajectory.in-progress.gsd"));
-                LennardJonesModel::new(state_point)
+                Ok((LennardJonesModel::new(state_point)?, true))
             }
             _ => Err(error).with_context(|| format!("Could not read `{MODEL_FILE}`")),
         },
@@ -62,13 +63,18 @@ struct LogRecord {
 
 pub fn simulate_one(directory: &Path) -> anyhow::Result<()> {
     let start = Instant::now();
-    let mut model = get_model(directory)
+    let (mut model, is_new) = get_model(directory)
         .with_context(|| format!("error initializing model in `{}`", directory.display()))?;
 
     let job_directory: PathBuf = [Path::new("workspace"), directory].iter().collect();
 
-    let mut gsd_file = HoomdGsdFile::open(job_directory.join("trajectory.in-progress.gsd"))
-        .context("error opening trajectory.in-progress.gsd")?;
+    let trajectory_path = job_directory.join("trajectory.in-progress.gsd");
+    let mut gsd_file = if is_new {
+        HoomdGsdFile::create(&trajectory_path)
+            .context("error creating trajectory.in-progress.gsd")?
+    } else {
+        HoomdGsdFile::open(&trajectory_path).context("error opening trajectory.in-progress.gsd")?
+    };
     let mut parquet_logger =
         ParquetLogger::<LogRecord>::create_unique(job_directory.join("log.parquet"))
             .context("error creating `log.parquet`")?;
