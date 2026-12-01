@@ -21,7 +21,6 @@ const INITIAL_NUMBER_DENSITY: f64 = 0.2;
 const INITIAL_MAXIMUM_DISTANCE: f64 = 0.1;
 const TUNE_EVERY_STEPS: u64 = 2_000;
 
-
 type PositionVector = Cartesian<3>;
 type BodyProperties = Point<PositionVector>;
 type SiteProperties = Point<PositionVector>;
@@ -182,13 +181,21 @@ impl LennardJonesModel {
     }
 
     fn equilibrate(&mut self) {
-        let count = self.translate_sweep.apply(&mut self.microstate, &self.hamiltonian, &self.macrostate);
+        let count =
+            self.translate_sweep
+                .apply(&mut self.microstate, &self.hamiltonian, &self.macrostate);
         self.translate_log_count += count;
         self.translate_tune_count += count;
 
         let tune_options = TuneOptions::default();
-        if self.microstate.step().is_multiple_of(TUNE_EVERY_STEPS) && self.translate_tune_count.total() > tune_options.samples as u64 {
-            hoomd_mc::tune_by_scaling(&mut self.translate_sweep.0, tune_options.target_acceptance, &self.translate_tune_count);
+        if self.microstate.step().is_multiple_of(TUNE_EVERY_STEPS)
+            && self.translate_tune_count.total() > tune_options.samples as u64
+        {
+            hoomd_mc::tune_by_scaling(
+                &mut self.translate_sweep.0,
+                tune_options.target_acceptance,
+                &self.translate_tune_count,
+            );
             self.translate_tune_count = Count::default()
         }
     }
