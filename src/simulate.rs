@@ -25,7 +25,7 @@ const GSD_WRITE_PERIOD: u64 = 100_000;
 const LOG_WRITE_PERIOD: u64 = 1_000;
 const WALL_TIME_BUFFER: f64 = 300.0;
 
-fn get_model(directory: &Path) -> anyhow::Result<LennardJonesModel> {
+pub(crate) fn get_model(directory: &Path) -> anyhow::Result<LennardJonesModel> {
     let model_file: PathBuf = [Path::new("workspace"), directory, Path::new(MODEL_FILE)]
         .iter()
         .collect();
