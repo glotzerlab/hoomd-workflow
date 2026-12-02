@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "references": {
+    "hoomd-rs": {
+      "repository": "glotzerlab/hoomd-rs",
+      "branch": "1.5.0",
+      "description": "Use to find hoomd-* crate documentation, overview docs, and examples."
+    },
+    "row": {
+      "repository": "glotzerlab/row",
+      "branch": "1.2.0",
+      "description": "Use to find row workflow.toml documentation and examples."
+    }
+  }
+}
