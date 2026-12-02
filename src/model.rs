@@ -6,7 +6,7 @@ use hoomd_interaction::{
     univariate::{Expanded, LennardJones, OverlapPenalty},
 };
 use hoomd_mc::{
-    Count, QuickCompress, QuickInsert, Sweep, Translate, Trial, Tune, TuneOptions, UniformIn,
+    Count, QuickCompress, QuickInsert, Sweep, Translate, Trial, TuneOptions, UniformIn,
 };
 use hoomd_microstate::{Microstate, SiteKey, boundary::Periodic, property::Point};
 use hoomd_simulation::{Simulation, macrostate::Isothermal};
@@ -19,7 +19,9 @@ use super::StatePoint;
 
 const INITIAL_NUMBER_DENSITY: f64 = 0.2;
 const INITIAL_MAXIMUM_DISTANCE: f64 = 0.1;
-const TUNE_EVERY_STEPS: u64 = 2_000;
+const MAX_INITIALIZATION_STEPS: u64 = 40_000;
+const EQUILIBREATE_TUNE_EVERY_STEPS: u64 = 2_000;
+const INITIALIZE_TUNE_EVERY_STEPS: u64 = 100;
 
 type PositionVector = Cartesian<3>;
 type BodyProperties = Point<PositionVector>;
@@ -71,6 +73,7 @@ impl Simulation for LennardJonesModel {
 }
 
 impl LennardJonesModel {
+    /// Construct a new simulation model with the parameters given by the state point.
     pub fn new(state_point: StatePoint) -> anyhow::Result<Self> {
         let macrostate = Isothermal {
             temperature: state_point.temperature,
@@ -134,6 +137,9 @@ impl LennardJonesModel {
         })
     }
 
+    /// Insert bodies at random locations and then compress the box to the target volume.
+    ///
+    /// Performs trial moves with the overlap penalty Hamiltonian.
     fn initialize(&mut self) -> anyhow::Result<()> {
         if self.quick_insert.is_complete() {
             self.quick_compress.apply(
@@ -146,28 +152,17 @@ impl LennardJonesModel {
                 .apply(&mut self.microstate, &self.overlap_penalty_hamiltonian);
         }
 
-        self.translate_log_count += self.translate_sweep.apply(
-            &mut self.microstate,
-            &self.overlap_penalty_hamiltonian,
-            &Isothermal { temperature: 1.0 },
-        );
-
         if self.quick_compress.is_complete() {
-            self.translate_sweep.tune_with_options(
-                &self.microstate,
-                &self.hamiltonian,
-                &self.macrostate,
-                &TuneOptions::default(),
-            );
-
             self.phase = Phase::Equilibrate;
             debug!(
                 "Initialization complete at step {}.",
                 self.microstate.step()
             );
+
+            return Ok(());
         }
 
-        if self.step() >= 20_000 {
+        if self.step() >= MAX_INITIALIZATION_STEPS {
             let n = self.microstate.bodies().len();
             let target_n = self.quick_insert.target();
             let volume = self.microstate.boundary().volume();
@@ -177,9 +172,26 @@ impl LennardJonesModel {
             ));
         }
 
+        let count = self.translate_sweep.apply(
+            &mut self.microstate,
+            &self.overlap_penalty_hamiltonian,
+            &Isothermal { temperature: 1.0 },
+        );
+        self.translate_log_count += count;
+        self.translate_tune_count += count;
+
+        if self
+            .microstate
+            .step()
+            .is_multiple_of(INITIALIZE_TUNE_EVERY_STEPS)
+        {
+            self.tune_move_sizes();
+        }
+
         Ok(())
     }
 
+    /// Advance the simulation model with the normal Hamiltonian.
     fn equilibrate(&mut self) {
         let count =
             self.translate_sweep
@@ -187,10 +199,20 @@ impl LennardJonesModel {
         self.translate_log_count += count;
         self.translate_tune_count += count;
 
-        let tune_options = TuneOptions::default();
-        if self.microstate.step().is_multiple_of(TUNE_EVERY_STEPS)
-            && self.translate_tune_count.total() > tune_options.samples as u64
+        if self
+            .microstate
+            .step()
+            .is_multiple_of(EQUILIBREATE_TUNE_EVERY_STEPS)
         {
+            self.tune_move_sizes();
+        }
+    }
+
+    /// Adjust the MC move sizes to achieve the target acceptance ratio.
+    fn tune_move_sizes(&mut self) {
+        let tune_options = TuneOptions::default();
+
+        if self.translate_tune_count.total() > tune_options.samples as u64 {
             hoomd_mc::tune_by_scaling(
                 &mut self.translate_sweep.0,
                 tune_options.target_acceptance,
@@ -200,6 +222,10 @@ impl LennardJonesModel {
         }
     }
 
+    /// Reset the log move counts
+    ///
+    /// Call `clear_log_counts` to reset `self.*_log_count` and start measuring the acceptance
+    /// rate for the next log period.
     pub fn clear_log_counts(&mut self) {
         self.translate_log_count = Count::default()
     }
