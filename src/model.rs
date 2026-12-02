@@ -20,7 +20,7 @@ use super::StatePoint;
 const INITIAL_NUMBER_DENSITY: f64 = 0.2;
 const INITIAL_MAXIMUM_DISTANCE: f64 = 0.1;
 const MAX_INITIALIZATION_STEPS: u64 = 40_000;
-const EQUILIBREATE_TUNE_EVERY_STEPS: u64 = 2_000;
+const EQUILIBRATE_TUNE_EVERY_STEPS: u64 = 2_000;
 const INITIALIZE_TUNE_EVERY_STEPS: u64 = 100;
 
 type PositionVector = Cartesian<3>;
@@ -202,7 +202,7 @@ impl LennardJonesModel {
         if self
             .microstate
             .step()
-            .is_multiple_of(EQUILIBREATE_TUNE_EVERY_STEPS)
+            .is_multiple_of(EQUILIBRATE_TUNE_EVERY_STEPS)
         {
             self.tune_move_sizes();
         }
