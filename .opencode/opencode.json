@@ -3,7 +3,7 @@
   "references": {
     "hoomd-rs": {
       "repository": "glotzerlab/hoomd-rs",
-      "branch": "1.5.0",
+      "branch": "1.5.1",
       "description": "Use to find hoomd-* crate documentation, overview docs, and examples."
     },
     "row": {
