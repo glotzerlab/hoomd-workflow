@@ -12,7 +12,7 @@ use hoomd_microstate::{Microstate, SiteKey, boundary::Periodic, property::Point}
 use hoomd_simulation::{Simulation, macrostate::Isothermal};
 use hoomd_spatial::VecCell;
 use hoomd_vector::Cartesian;
-use log::debug;
+use log::info;
 use serde::{Deserialize, Serialize};
 
 use super::StatePoint;
@@ -154,7 +154,7 @@ impl LennardJonesModel {
 
         if self.quick_compress.is_complete() {
             self.phase = Phase::Equilibrate;
-            debug!(
+            info!(
                 "Initialization complete at step {}.",
                 self.microstate.step()
             );
